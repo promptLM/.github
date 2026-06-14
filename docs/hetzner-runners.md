@@ -185,6 +185,24 @@ has the right scope on the calling repo.
 and silently fall back to qemu emulation (slow + flaky) or fail outright.
 Switch back to CPX or pin to multi-arch image variants.
 
+**Provision retries forever with HTTP 412 "Resource limitation detected".**
+The Hetzner API is rejecting the server create against your **project's
+account-level resource limit** (vCPU / server-count quota), not a config or
+snapshot problem. New or unverified Hetzner projects ship with a quota that
+blocks larger SKUs: `cx33` (4 vCPU) passes, but `cx53` (16 vCPU) — or a batch
+of concurrent runners — trips the cap. The Cyclenerd Action can't clear a
+quota, so it just retries the same create call up to 360× until the 10-min
+`provision` timeout kills it.
+
+Fix one of two ways:
+- **Raise the quota** (long-term): Hetzner Console → account menu (top-right)
+  → **Limits** → **Request change** → **Limit increase**. Cover 16-vCPU
+  instances in the target region. Owned by whoever holds the `HCLOUD_TOKEN`
+  project.
+- **Drop to a smaller SKU** (immediate): `cx43` (8 vCPU / 16 GB) sits under
+  the typical default quota and still clears native-image's >6.15 GB ask,
+  since that build is memory-bound, not CPU-bound. Set `server-type: cx43`.
+
 **Provision fails with Hetzner 422 "server type 106 is deprecated" on `cx42`/`cx52`.**
 The CX line was renamed in 2026 — the `2`-suffix SKUs (`cx42`/`cx52`) alias to
 the older Intel generation and Hetzner now rejects them. Use the new `3`-suffix
