@@ -106,6 +106,24 @@ vs running the same job on ubuntu-latest directly:
 **Saving: ~89% per run.** At 100 runs/day per workflow that's ~€7.2K/year
 saved per workflow.
 
+### Heavier SKUs (native-image / memory-bound builds)
+
+Workflows that override `server-type` upward pay the higher hourly rate. The
+GraalVM `native-image` full-profile acceptance suite needs `cx53` (16 vCPU /
+32 GB) — the build-universe phase asks for >6.15 GB and OOMs on `cx33`.
+
+| Server type | vCPU / RAM | Hourly rate | Per full-profile run (~30 min) |
+|---|---|---|---|
+| `cx33` (default) | 4 / 8 GB | ~€0.009/h | ~€0.009 |
+| `cx43` | 8 / 16 GB | ~€0.020/h | ~€0.020 |
+| `cx53` | 16 / 32 GB | ~€0.036/h | ~€0.018 (½-hour run, ~€0.036 if billed full hour) |
+
+Hetzner bills hourly rounded up, so a single 30-min `cx53` run that doesn't
+reuse the VM is billed the full hour (~€0.036). The ~€0.018 figure is the
+prorated half-hour cost when the VM amortizes across back-to-back runs. Even
+at the full-hour rate the per-run cost stays well under the ~€0.22
+`ubuntu-latest` equivalent.
+
 ## Server-type sizing
 
 The reusable workflow defaults to **CX33** (4 vCPU AMD EPYC / 8 GB RAM /
@@ -137,6 +155,14 @@ If a project needs niche tools (Android SDK, GraalVM, specific Docker images
 pre-pulled), use the Cyclenerd `pre_runner_script` input through the
 reusable workflow's `pre-runner-script` input (currently not exposed —
 add if needed) OR install them as the first step of the acceptance job.
+
+**Snapshot portability across SKUs.** The snapshot at
+`HETZNER_RUNNER_SNAPSHOT_ID` is portable across server types in the same
+architecture family — bumping `cx33` → `cx43`/`cx53` (all shared-AMD CX line)
+reuses the same snapshot with no re-bake. Crossing architectures (CX/CPX amd64
+→ CAX arm64) does require a fresh arm64 bake. The bake itself runs on `cx33`
+(`hetzner-snapshot-bake.yml`), and the resulting image boots unchanged on the
+larger CX SKUs.
 
 ## Troubleshooting
 
